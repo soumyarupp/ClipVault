@@ -69,13 +69,11 @@ async function fetchYouTubeFromDataApi(videoId, apiKey) {
   };
 }
 
-async function fetchYouTubeFromOEmbed(videoId) {
-  const canonicalUrl = `https://www.youtube.com/watch?v=${videoId}`;
-  const endpoint = new URL('https://www.youtube.com/oembed');
-  endpoint.searchParams.set('url', canonicalUrl);
-  endpoint.searchParams.set('format', 'json');
-
-  const response = await fetch(endpoint.toString(), {
+/**
+ * Fetches JSON metadata from a strictly allowlisted official oEmbed endpoint.
+ */
+async function fetchAllowlistedOEmbed(endpointUrl) {
+  const response = await fetch(endpointUrl, {
     signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
     headers: { Accept: 'application/json' },
   });
@@ -85,35 +83,7 @@ async function fetchYouTubeFromOEmbed(videoId) {
   }
 
   if (!response.ok) {
-    throw new Error(`YouTube oEmbed failed with status ${response.status}`);
-  }
-
-  const data = await response.json();
-  return {
-    unavailable: false,
-    title: data.title || '',
-    creator: data.author_name || '',
-    thumbnailUrl: data.thumbnail_url || `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`,
-    duration: null,
-  };
-}
-
-async function fetchVimeoFromOEmbed(videoId) {
-  const canonicalUrl = `https://vimeo.com/${videoId}`;
-  const endpoint = new URL('https://vimeo.com/api/oembed.json');
-  endpoint.searchParams.set('url', canonicalUrl);
-
-  const response = await fetch(endpoint.toString(), {
-    signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
-    headers: { Accept: 'application/json' },
-  });
-
-  if (response.status === 404 || response.status === 403) {
-    return { unavailable: true };
-  }
-
-  if (!response.ok) {
-    throw new Error(`Vimeo oEmbed failed with status ${response.status}`);
+    throw new Error(`oEmbed request failed with status ${response.status}`);
   }
 
   const data = await response.json();
@@ -125,6 +95,35 @@ async function fetchVimeoFromOEmbed(videoId) {
     duration: typeof data.duration === 'number' ? data.duration : null,
   };
 }
+
+const OEMBED_BUILDERS = {
+  vimeo: (videoId) => {
+    const endpoint = new URL('https://vimeo.com/api/oembed.json');
+    endpoint.searchParams.set('url', `https://vimeo.com/${videoId}`);
+    return endpoint.toString();
+  },
+  dailymotion: (videoId) => {
+    const endpoint = new URL('https://www.dailymotion.com/services/oembed');
+    endpoint.searchParams.set('url', `https://www.dailymotion.com/video/${videoId}`);
+    endpoint.searchParams.set('format', 'json');
+    return endpoint.toString();
+  },
+  loom: (videoId) => {
+    const endpoint = new URL('https://www.loom.com/v1/oembed');
+    endpoint.searchParams.set('url', `https://www.loom.com/share/${videoId}`);
+    return endpoint.toString();
+  },
+  streamable: (videoId) => {
+    const endpoint = new URL('https://api.streamable.com/oembed.json');
+    endpoint.searchParams.set('url', `https://streamable.com/${videoId}`);
+    return endpoint.toString();
+  },
+  ted: (videoId) => {
+    const endpoint = new URL('https://www.ted.com/services/v1/oembed.json');
+    endpoint.searchParams.set('url', `https://www.ted.com/talks/${videoId}`);
+    return endpoint.toString();
+  },
+};
 
 /**
  * Validates the URL, detects platform, checks for user duplicates, and fetches
@@ -145,6 +144,8 @@ export async function extractVideoMetadata(userId, rawUrl) {
     normalizedUrl: parsed.normalizedUrl,
     platform: parsed.platform,
     videoId: parsed.videoId,
+    hostname: parsed.hostname,
+    suggestedTitle: parsed.suggestedTitle,
     metadataSupported: parsed.metadataSupported,
     metadataSource: 'manual',
     title: '',
@@ -169,7 +170,8 @@ export async function extractVideoMetadata(userId, rawUrl) {
           return {
             ...baseResult,
             metadataSource: 'unavailable',
-            notice: 'Video appears to be private, deleted, or unavailable on YouTube. You can still enter a title manually.',
+            notice:
+              'Video appears to be private, deleted, or unavailable on YouTube. You can still enter a title manually.',
           };
         }
         return {
@@ -192,13 +194,18 @@ export async function extractVideoMetadata(userId, rawUrl) {
     }
 
     try {
-      const oembedData = await fetchYouTubeFromOEmbed(parsed.videoId);
+      const ytOembed = new URL('https://www.youtube.com/oembed');
+      ytOembed.searchParams.set('url', `https://www.youtube.com/watch?v=${parsed.videoId}`);
+      ytOembed.searchParams.set('format', 'json');
+      const oembedData = await fetchAllowlistedOEmbed(ytOembed.toString());
+
       if (oembedData.unavailable) {
         return {
           ...baseResult,
           metadataSource: 'unavailable',
           thumbnailUrl: `https://i.ytimg.com/vi/${parsed.videoId}/hqdefault.jpg`,
-          notice: 'This YouTube video may be private, deleted, or embed-disabled. You can enter the title manually.',
+          notice:
+            'This YouTube video may be private, deleted, or embed-disabled. You can enter the title manually.',
         };
       }
       return {
@@ -206,7 +213,8 @@ export async function extractVideoMetadata(userId, rawUrl) {
         metadataSource: 'oembed',
         title: oembedData.title,
         creator: oembedData.creator,
-        thumbnailUrl: oembedData.thumbnailUrl,
+        thumbnailUrl:
+          oembedData.thumbnailUrl || `https://i.ytimg.com/vi/${parsed.videoId}/hqdefault.jpg`,
         duration: null,
         notice:
           baseResult.notice ||
@@ -219,42 +227,55 @@ export async function extractVideoMetadata(userId, rawUrl) {
         ...baseResult,
         metadataSource: 'fallback',
         thumbnailUrl: `https://i.ytimg.com/vi/${parsed.videoId}/hqdefault.jpg`,
-        notice: 'Could not reach YouTube metadata service. You can still edit the title and save this video.',
+        notice:
+          'Could not reach YouTube metadata service. You can still edit the title and save this video.',
       };
     }
   }
 
-  if (parsed.platform === 'vimeo') {
+  if (parsed.platform in OEMBED_BUILDERS) {
     try {
-      const vimeoData = await fetchVimeoFromOEmbed(parsed.videoId);
-      if (vimeoData.unavailable) {
+      const endpointUrl = OEMBED_BUILDERS[parsed.platform](parsed.videoId);
+      const oembedData = await fetchAllowlistedOEmbed(endpointUrl);
+      if (oembedData.unavailable) {
         return {
           ...baseResult,
           metadataSource: 'unavailable',
-          notice: 'This Vimeo video is private or unavailable. You can still enter details manually.',
+          notice: `This ${parsed.platform} video is private or unavailable. You can still enter details manually.`,
         };
       }
       return {
         ...baseResult,
         metadataSource: 'oembed',
-        title: vimeoData.title,
-        creator: vimeoData.creator,
-        thumbnailUrl: vimeoData.thumbnailUrl,
-        duration: vimeoData.duration,
+        title: oembedData.title,
+        creator: oembedData.creator,
+        thumbnailUrl: oembedData.thumbnailUrl,
+        duration: oembedData.duration,
       };
     } catch {
       return {
         ...baseResult,
         metadataSource: 'fallback',
-        notice: 'Could not reach Vimeo oEmbed. You can still enter the video title manually.',
+        notice: `Could not reach ${parsed.platform} oEmbed. You can still enter the video title manually.`,
       };
     }
+  }
+
+  if (parsed.platform === 'direct') {
+    return {
+      ...baseResult,
+      metadataSource: 'direct_video',
+      title: parsed.suggestedTitle,
+      notice:
+        'Direct video file detected. Browser player preview is shown below; you can edit the title or add a custom thumbnail.',
+    };
   }
 
   return {
     ...baseResult,
     metadataSupported: false,
     metadataSource: 'manual',
-    notice: 'Automatic metadata extraction is currently supported for YouTube and Vimeo. Please enter a title manually.',
+    title: parsed.suggestedTitle,
+    notice: `Automatic metadata extraction is supported for YouTube, Vimeo, Dailymotion, Loom, Streamable, TED, and direct video files. Review the title or add an optional thumbnail URL for ${parsed.hostname}.`,
   };
 }

@@ -9,6 +9,7 @@ import {
   Edit2,
   ExternalLink,
   Film,
+  Globe,
   Heart,
   Info,
   MessageSquarePlus,
@@ -19,6 +20,8 @@ import { collectionsApi, notesApi, videosApi } from '../api/client.js';
 import {
   formatDate,
   formatDuration,
+  getEmbedUrl,
+  getHostname,
   getPlatformLabel,
   parseTimestampInput,
 } from '../utils/format.js';
@@ -78,6 +81,7 @@ export function VideoDetailsPage() {
 
   const playerMountRef = useRef(null);
   const ytPlayerRef = useRef(null);
+  const htmlVideoRef = useRef(null);
   const positionSyncRef = useRef(null);
 
   const loadVideo = useCallback(async () => {
@@ -233,7 +237,10 @@ export function VideoDetailsPage() {
   };
 
   const handleCaptureCurrentTime = () => {
-    const current = ytPlayerRef.current?.getCurrentTime?.();
+    const current =
+      video?.platform === 'youtube'
+        ? ytPlayerRef.current?.getCurrentTime?.()
+        : htmlVideoRef.current?.currentTime;
     if (typeof current === 'number') {
       setNoteTimestamp(formatDuration(Math.floor(current)) || '0:00');
     }
@@ -246,9 +253,14 @@ export function VideoDetailsPage() {
       ytPlayerRef.current.playVideo?.();
       window.scrollTo({ top: 0, behavior: 'smooth' });
       setPlayerNotice('');
+    } else if (video?.platform === 'direct' && htmlVideoRef.current) {
+      htmlVideoRef.current.currentTime = seconds;
+      htmlVideoRef.current.play?.();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      setPlayerNotice('');
     } else {
       setPlayerNotice(
-        `Timestamp ${formatDuration(seconds)} noted. Direct player seeking is only available in the embedded YouTube player.`
+        `Timestamp ${formatDuration(seconds)} noted. Direct player seeking is supported on YouTube and direct video files.`
       );
     }
   };
@@ -418,14 +430,63 @@ export function VideoDetailsPage() {
             <div className="player-container">
               <div ref={playerMountRef} />
             </div>
+          ) : video.platform === 'direct' ? (
+            <div className="player-container">
+              <video
+                ref={htmlVideoRef}
+                src={video.originalUrl}
+                controls
+                poster={video.thumbnailUrl || undefined}
+                onLoadedMetadata={(e) => {
+                  const el = e.currentTarget;
+                  if (video.lastPositionSeconds > 0 && el.currentTime === 0) {
+                    el.currentTime = video.lastPositionSeconds;
+                  }
+                }}
+                onPause={(e) => {
+                  const pos = e.currentTarget.currentTime;
+                  if (pos > 0) syncPositionToServer(pos);
+                }}
+                onEnded={(e) => {
+                  syncPositionToServer(e.currentTarget.duration || 0, true);
+                }}
+                style={{ width: '100%', height: '100%' }}
+              />
+            </div>
+          ) : getEmbedUrl(video) ? (
+            <div>
+              <div className="player-container">
+                <iframe
+                  src={getEmbedUrl(video)}
+                  title={video.title}
+                  allow="autoplay; fullscreen; picture-in-picture"
+                  allowFullScreen
+                  style={{ width: '100%', height: '100%', border: 0 }}
+                />
+              </div>
+              <div className="alert alert-info" style={{ marginTop: 12 }}>
+                <Info size={18} style={{ flexShrink: 0, marginTop: 2 }} />
+                <span>
+                  Embedded {getPlatformLabel(video.platform)} player loaded. Automatic playback
+                  position tracking is not exposed by this external player; update your progress
+                  manually on the right.
+                </span>
+              </div>
+            </div>
           ) : (
             <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
               <div className="thumb-wrapper">
                 {video.thumbnailUrl ? (
                   <img src={video.thumbnailUrl} alt={video.title} className="thumb-img" />
                 ) : (
-                  <div className="thumb-placeholder">
-                    <Film size={48} />
+                  <div
+                    className="thumb-placeholder"
+                    style={{ display: 'flex', flexDirection: 'column', gap: 8 }}
+                  >
+                    <Globe size={44} />
+                    <span style={{ fontSize: '0.95rem', fontWeight: 600 }}>
+                      {getHostname(video.originalUrl) || getPlatformLabel(video.platform)}
+                    </span>
                   </div>
                 )}
               </div>
@@ -444,7 +505,7 @@ export function VideoDetailsPage() {
                   className="btn btn-primary"
                 >
                   <ExternalLink size={16} />
-                  Watch on {getPlatformLabel(video.platform)}
+                  Watch on {getHostname(video.originalUrl) || getPlatformLabel(video.platform)}
                 </a>
               </div>
             </div>
@@ -487,7 +548,7 @@ export function VideoDetailsPage() {
                     placeholder="Timestamp (e.g. 2:45)"
                   />
                 </div>
-                {video.platform === 'youtube' && (
+                {(video.platform === 'youtube' || video.platform === 'direct') && (
                   <button
                     type="button"
                     className="btn btn-secondary btn-sm"

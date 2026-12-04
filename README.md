@@ -20,7 +20,8 @@ Save video links from YouTube, Vimeo, or around the web, automatically extract m
    - Case-insensitive deduplicated tags displayed on video cards and clickable to filter.
 3. **Automatic Metadata Extraction & Duplicate Detection**
    - Validates URLs with strict SSRF protection (blocks private/loopback/metadata IPs, unsafe schemes, non-standard ports).
-   - Normalizes YouTube (`watch`, `youtu.be`, `shorts`, `embed`, `live`) and Vimeo URLs, and detects per-user duplicates (`409 Conflict`).
+   - Supports automatic metadata & previews for **YouTube**, **Vimeo**, **Dailymotion**, **Loom**, **Streamable**, **TED**, and **direct video files** (`.mp4`, `.webm`, `.ogg`, `.mov`, `.m4v`), plus URL-slug title suggestions, domain preview cards, and optional custom thumbnail URLs for other websites.
+   - Normalizes URLs and detects per-user duplicates (`409 Conflict`).
    - Uses **YouTube Data API v3** when `YOUTUBE_API_KEY` is configured, and gracefully falls back to **YouTube oEmbed** (or manual entry) when the key is missing, quota-limited, or a video is unavailable.
    - Never downloads or rehosts video files.
 4. **Watch Progress & Timestamped Notes**

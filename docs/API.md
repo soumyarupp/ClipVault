@@ -123,7 +123,7 @@ Paginated video discovery with combined filters.
 - `tags` — comma-separated list (matches videos containing all specified tags)
 - `watchStatus` — `Not Started` | `Currently Watching` | `Completed`
 - `favorite` — `true` | `false`
-- `platform` — `youtube` | `vimeo` | `other`
+- `platform` — `youtube` | `vimeo` | `dailymotion` | `loom` | `streamable` | `ted` | `direct` | `other`
 - `sort` — `newest` | `oldest` | `title` | `recentlyUpdated` | `recentlyWatched`
 - `page` — page number (default `1`)
 - `limit` — page size (default `12`, max `100`)

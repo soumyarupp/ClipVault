@@ -22,13 +22,24 @@ const metadataSchema = z.object({
   url: z.string().trim().min(1, 'Video URL is required').max(2048),
 });
 
+const SUPPORTED_PLATFORMS = [
+  'youtube',
+  'vimeo',
+  'dailymotion',
+  'loom',
+  'streamable',
+  'ted',
+  'direct',
+  'other',
+];
+
 const createVideoSchema = z.object({
   url: z.string().trim().min(1, 'Video URL is required').max(2048),
   title: z.string().trim().min(1, 'Title is required').max(300),
   thumbnailUrl: z.string().trim().max(2048).optional().default(''),
   creator: z.string().trim().max(200).optional().default(''),
   duration: z.number().min(0).nullable().optional().default(null),
-  platform: z.enum(['youtube', 'vimeo', 'other']).optional(),
+  platform: z.enum(SUPPORTED_PLATFORMS).optional(),
   collectionId: objectIdSchema.optional(),
   tags: z.array(z.string().trim().max(40)).max(25).optional().default([]),
   watchStatus: z.enum(WATCH_STATUSES).optional().default('Not Started'),
@@ -39,6 +50,7 @@ const createVideoSchema = z.object({
 const updateVideoSchema = z
   .object({
     title: z.string().trim().min(1, 'Title cannot be empty').max(300).optional(),
+    thumbnailUrl: z.string().trim().max(2048).optional(),
     collectionId: objectIdSchema.optional(),
     tags: z.array(z.string().trim().max(40)).max(25).optional(),
     watchStatus: z.enum(WATCH_STATUSES).optional(),
@@ -56,7 +68,7 @@ const listVideosQuerySchema = z.object({
   tags: z.union([z.string(), z.array(z.string())]).optional(),
   watchStatus: z.enum(WATCH_STATUSES).optional(),
   favorite: z.enum(['true', 'false']).optional(),
-  platform: z.enum(['youtube', 'vimeo', 'other']).optional(),
+  platform: z.enum(SUPPORTED_PLATFORMS).optional(),
   sort: z
     .enum(['newest', 'oldest', 'title', 'recentlyUpdated', 'recentlyWatched'])
     .optional()

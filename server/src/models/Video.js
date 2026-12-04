@@ -46,7 +46,7 @@ const videoSchema = new mongoose.Schema(
     platform: {
       type: String,
       required: true,
-      enum: ['youtube', 'vimeo', 'other'],
+      enum: ['youtube', 'vimeo', 'dailymotion', 'loom', 'streamable', 'ted', 'direct', 'other'],
       default: 'other',
     },
     videoId: {

@@ -36,6 +36,32 @@ test('parses Vimeo URLs and strips tracking params on generic URLs', () => {
   assert.equal(other.platform, 'other');
   assert.equal(other.metadataSupported, false);
   assert.equal(other.normalizedUrl, 'https://example.com/videos/talk?id=99');
+  assert.equal(other.hostname, 'example.com');
+  assert.equal(other.suggestedTitle, 'Talk');
+});
+
+test('parses Dailymotion, Loom, Streamable, TED, and direct video file URLs safely', () => {
+  const dm = parseAndNormalizeVideoUrl('https://www.dailymotion.com/video/x8abc12');
+  assert.equal(dm.platform, 'dailymotion');
+  assert.equal(dm.videoId, 'x8abc12');
+  assert.equal(dm.metadataSupported, true);
+
+  const loom = parseAndNormalizeVideoUrl('https://www.loom.com/share/1234567890abcdef1234567890abcdef');
+  assert.equal(loom.platform, 'loom');
+  assert.equal(loom.videoId, '1234567890abcdef1234567890abcdef');
+
+  const streamable = parseAndNormalizeVideoUrl('https://streamable.com/ab12cd');
+  assert.equal(streamable.platform, 'streamable');
+  assert.equal(streamable.videoId, 'ab12cd');
+
+  const ted = parseAndNormalizeVideoUrl('https://www.ted.com/talks/sir_ken_robinson_do_schools_kill_creativity');
+  assert.equal(ted.platform, 'ted');
+  assert.equal(ted.videoId, 'sir_ken_robinson_do_schools_kill_creativity');
+
+  const direct = parseAndNormalizeVideoUrl('https://cdn.example.org/clips/intro-to-node.mp4?token=1');
+  assert.equal(direct.platform, 'direct');
+  assert.equal(direct.metadataSupported, true);
+  assert.equal(direct.suggestedTitle, 'Intro To Node');
 });
 
 test('blocks SSRF targets, private IPs, and unsafe protocols', () => {

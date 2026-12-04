@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { AlertCircle, CheckCircle2, Film, Info, Loader2, Sparkles, X } from 'lucide-react';
+import { AlertCircle, CheckCircle2, Globe, Info, Loader2, Sparkles, X } from 'lucide-react';
 import { collectionsApi, videosApi } from '../api/client.js';
-import { formatDuration, getPlatformLabel } from '../utils/format.js';
+import { formatDuration, getEmbedUrl, getHostname, getPlatformLabel } from '../utils/format.js';
 import { TagInput } from './TagInput.jsx';
 
 export function AddVideoModal({ open, onClose, onSaved }) {
@@ -12,6 +12,9 @@ export function AddVideoModal({ open, onClose, onSaved }) {
   const [metaError, setMetaError] = useState('');
 
   const [title, setTitle] = useState('');
+  const [thumbnailUrl, setThumbnailUrl] = useState('');
+  const [directDuration, setDirectDuration] = useState(null);
+  const [thumbFailed, setThumbFailed] = useState(false);
   const [collectionId, setCollectionId] = useState('');
   const [tags, setTags] = useState([]);
   const [collections, setCollections] = useState([]);
@@ -26,6 +29,9 @@ export function AddVideoModal({ open, onClose, onSaved }) {
     setMetadata(null);
     setMetaError('');
     setTitle('');
+    setThumbnailUrl('');
+    setDirectDuration(null);
+    setThumbFailed(false);
     setTags([]);
     setSaveError('');
     setSaveSuccess('');
@@ -64,13 +70,18 @@ export function AddVideoModal({ open, onClose, onSaved }) {
     setFetchingMeta(true);
     setMetaError('');
     setSaveError('');
+    setDirectDuration(null);
+    setThumbFailed(false);
     try {
       const res = await videosApi.fetchMetadata(targetUrl);
       const meta = res.data.metadata;
       setMetadata(meta);
       if (meta.title) {
         setTitle(meta.title);
+      } else if (meta.suggestedTitle) {
+        setTitle(meta.suggestedTitle);
       }
+      setThumbnailUrl(meta.thumbnailUrl || '');
     } catch (err) {
       setMetadata(null);
       setMetaError(err.message || 'Could not inspect this URL.');
@@ -98,9 +109,9 @@ export function AddVideoModal({ open, onClose, onSaved }) {
       const res = await videosApi.create({
         url: url.trim(),
         title: title.trim(),
-        thumbnailUrl: metadata?.thumbnailUrl || '',
+        thumbnailUrl: thumbnailUrl.trim(),
         creator: metadata?.creator || '',
-        duration: metadata?.duration ?? null,
+        duration: metadata?.duration ?? directDuration ?? null,
         platform: metadata?.platform,
         collectionId: collectionId || undefined,
         tags,
@@ -121,6 +132,9 @@ export function AddVideoModal({ open, onClose, onSaved }) {
   if (!open) return null;
 
   const isDuplicate = metadata?.duplicate?.exists;
+  const previewDuration = metadata?.duration ?? directDuration;
+  const embedPreviewUrl = metadata ? getEmbedUrl(metadata) : null;
+  const displayHost = metadata?.hostname || getHostname(url);
 
   return (
     <div className="modal-backdrop" role="dialog" aria-modal="true" onClick={onClose}>
@@ -144,7 +158,7 @@ export function AddVideoModal({ open, onClose, onSaved }) {
                 className="input"
                 value={url}
                 onChange={(e) => setUrl(e.target.value)}
-                placeholder="https://www.youtube.com/watch?v=..."
+                placeholder="Paste YouTube, Vimeo, Dailymotion, Loom, .mp4, or any video URL..."
                 autoFocus
                 required
               />
@@ -195,11 +209,53 @@ export function AddVideoModal({ open, onClose, onSaved }) {
 
           {metadata && !fetchingMeta && (
             <div className="card" style={{ marginBottom: 14, padding: 12 }}>
+              {/* Live visual preview */}
+              {metadata.platform === 'direct' ? (
+                <video
+                  src={metadata.originalUrl}
+                  controls
+                  muted
+                  preload="metadata"
+                  onLoadedMetadata={(e) => {
+                    const dur = e.currentTarget.duration;
+                    if (Number.isFinite(dur) && dur > 0) {
+                      setDirectDuration(Math.round(dur));
+                    }
+                  }}
+                  style={{
+                    width: '100%',
+                    maxHeight: 210,
+                    borderRadius: 10,
+                    background: '#000',
+                    marginBottom: 10,
+                  }}
+                />
+              ) : !thumbnailUrl && embedPreviewUrl ? (
+                <div
+                  style={{
+                    aspectRatio: '16 / 9',
+                    width: '100%',
+                    borderRadius: 10,
+                    overflow: 'hidden',
+                    marginBottom: 10,
+                    background: '#000',
+                  }}
+                >
+                  <iframe
+                    src={embedPreviewUrl}
+                    title="Video preview"
+                    style={{ width: '100%', height: '100%', border: 0 }}
+                    allowFullScreen
+                  />
+                </div>
+              ) : null}
+
               <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
-                {metadata.thumbnailUrl ? (
+                {thumbnailUrl && !thumbFailed ? (
                   <img
-                    src={metadata.thumbnailUrl}
+                    src={thumbnailUrl}
                     alt="Preview thumbnail"
+                    onError={() => setThumbFailed(true)}
                     style={{
                       width: 128,
                       height: 72,
@@ -211,17 +267,43 @@ export function AddVideoModal({ open, onClose, onSaved }) {
                 ) : (
                   <div
                     className="thumb-placeholder"
-                    style={{ width: 128, height: 72, borderRadius: 8, flexShrink: 0 }}
+                    style={{
+                      width: 128,
+                      height: 72,
+                      borderRadius: 8,
+                      flexShrink: 0,
+                      padding: 8,
+                      textAlign: 'center',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      gap: 4,
+                    }}
                   >
-                    <Film size={24} />
+                    <Globe size={20} />
+                    <span
+                      style={{
+                        fontSize: '0.7rem',
+                        maxWidth: '100%',
+                        overflow: 'hidden',
+                        textOverflow: 'ellipsis',
+                        whiteSpace: 'nowrap',
+                      }}
+                    >
+                      {displayHost || getPlatformLabel(metadata.platform)}
+                    </span>
                   </div>
                 )}
 
                 <div style={{ minWidth: 0, flex: 1 }}>
                   <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 4 }}>
                     <span className="badge badge-accent">{getPlatformLabel(metadata.platform)}</span>
-                    {metadata.duration !== null && (
-                      <span className="badge">{formatDuration(metadata.duration)}</span>
+                    {displayHost && metadata.platform === 'other' && (
+                      <span className="badge">{displayHost}</span>
+                    )}
+                    {previewDuration !== null && (
+                      <span className="badge">{formatDuration(previewDuration)}</span>
                     )}
                   </div>
                   <div
@@ -233,7 +315,7 @@ export function AddVideoModal({ open, onClose, onSaved }) {
                       whiteSpace: 'nowrap',
                     }}
                   >
-                    {metadata.title || 'Enter title below'}
+                    {title || metadata.title || 'Enter title below'}
                   </div>
                   {metadata.creator && (
                     <div style={{ fontSize: '0.82rem', color: 'var(--text-muted)' }}>
@@ -275,6 +357,25 @@ export function AddVideoModal({ open, onClose, onSaved }) {
               required
             />
           </div>
+
+          {metadata && (!metadata.thumbnailUrl || metadata.platform === 'other' || metadata.platform === 'direct') && (
+            <div className="form-group">
+              <label className="form-label" htmlFor="add-video-thumb">
+                Thumbnail Image URL (optional)
+              </label>
+              <input
+                id="add-video-thumb"
+                type="url"
+                className="input"
+                value={thumbnailUrl}
+                onChange={(e) => {
+                  setThumbnailUrl(e.target.value);
+                  setThumbFailed(false);
+                }}
+                placeholder="https://example.com/thumbnail.jpg"
+              />
+            </div>
+          )}
 
           <div className="form-group">
             <label className="form-label" htmlFor="add-video-collection">

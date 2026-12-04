@@ -179,6 +179,10 @@ export async function updateVideo(userId, videoId, updates) {
     video.title = updates.title.trim();
   }
 
+  if (updates.thumbnailUrl !== undefined) {
+    video.thumbnailUrl = updates.thumbnailUrl.trim();
+  }
+
   if (updates.tags !== undefined) {
     video.tags = deduplicateTags(updates.tags);
   }

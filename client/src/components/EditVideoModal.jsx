@@ -7,6 +7,7 @@ const STATUSES = ['Not Started', 'Currently Watching', 'Completed'];
 
 export function EditVideoModal({ video, onClose, onUpdated }) {
   const [title, setTitle] = useState('');
+  const [thumbnailUrl, setThumbnailUrl] = useState('');
   const [collectionId, setCollectionId] = useState('');
   const [tags, setTags] = useState([]);
   const [watchStatus, setWatchStatus] = useState('Not Started');
@@ -18,6 +19,7 @@ export function EditVideoModal({ video, onClose, onUpdated }) {
   useEffect(() => {
     if (!video) return;
     setTitle(video.title || '');
+    setThumbnailUrl(video.thumbnailUrl || '');
     setCollectionId(video.collectionId?._id || video.collectionId || '');
     setTags(video.tags || []);
     setWatchStatus(video.watchStatus || 'Not Started');
@@ -50,6 +52,7 @@ export function EditVideoModal({ video, onClose, onUpdated }) {
     try {
       const res = await videosApi.update(video._id, {
         title: title.trim(),
+        thumbnailUrl: thumbnailUrl.trim(),
         collectionId,
         tags,
         watchStatus,
@@ -86,6 +89,20 @@ export function EditVideoModal({ video, onClose, onUpdated }) {
               value={title}
               onChange={(e) => setTitle(e.target.value)}
               required
+            />
+          </div>
+
+          <div className="form-group">
+            <label className="form-label" htmlFor="edit-video-thumb">
+              Thumbnail Image URL (optional)
+            </label>
+            <input
+              id="edit-video-thumb"
+              type="url"
+              className="input"
+              value={thumbnailUrl}
+              onChange={(e) => setThumbnailUrl(e.target.value)}
+              placeholder="https://example.com/thumbnail.jpg"
             />
           </div>
 

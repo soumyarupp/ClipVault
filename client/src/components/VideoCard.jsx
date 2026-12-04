@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Edit2, Film, Folder, Heart, Trash2 } from 'lucide-react';
-import { formatDuration, getPlatformLabel } from '../utils/format.js';
+import { Edit2, Film, Folder, Globe, Heart, Trash2 } from 'lucide-react';
+import { formatDuration, getHostname, getPlatformLabel } from '../utils/format.js';
 
 function getStatusBadgeClass(status) {
   if (status === 'Completed') return 'badge badge-success';
@@ -33,8 +33,14 @@ export function VideoCard({
               onError={() => setImgFailed(true)}
             />
           ) : (
-            <div className="thumb-placeholder">
-              <Film size={36} />
+            <div
+              className="thumb-placeholder"
+              style={{ display: 'flex', flexDirection: 'column', gap: 6, padding: 12 }}
+            >
+              {video.platform === 'other' ? <Globe size={32} /> : <Film size={32} />}
+              <span style={{ fontSize: '0.8rem', fontWeight: 500 }}>
+                {getHostname(video.originalUrl) || getPlatformLabel(video.platform)}
+              </span>
             </div>
           )}
         </Link>

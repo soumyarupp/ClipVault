@@ -12,6 +12,10 @@ const YOUTUBE_HOSTS = new Set([
 ]);
 
 const VIMEO_HOSTS = new Set(['vimeo.com', 'www.vimeo.com', 'player.vimeo.com']);
+const DAILYMOTION_HOSTS = new Set(['dailymotion.com', 'www.dailymotion.com', 'dai.ly']);
+const LOOM_HOSTS = new Set(['loom.com', 'www.loom.com']);
+const STREAMABLE_HOSTS = new Set(['streamable.com', 'www.streamable.com']);
+const TED_HOSTS = new Set(['ted.com', 'www.ted.com', 'embed.ted.com']);
 
 const TRACKING_PARAMS = new Set([
   'fbclid',
@@ -25,6 +29,11 @@ const TRACKING_PARAMS = new Set([
 
 const YOUTUBE_ID_REGEX = /^[a-zA-Z0-9_-]{11}$/;
 const VIMEO_ID_REGEX = /^\d{4,12}$/;
+const DAILYMOTION_ID_REGEX = /^[a-zA-Z0-9]{5,12}$/;
+const LOOM_ID_REGEX = /^[a-fA-F0-9]{20,40}$/;
+const STREAMABLE_ID_REGEX = /^[a-zA-Z0-9]{4,12}$/;
+const TED_SLUG_REGEX = /^[a-zA-Z0-9_-]{3,160}$/;
+const DIRECT_VIDEO_EXT_REGEX = /\.(mp4|webm|ogg|ogv|mov|m4v)$/i;
 
 function isPrivateOrBlockedIp(hostname) {
   const ipVersion = net.isIP(hostname);
@@ -42,7 +51,6 @@ function isPrivateOrBlockedIp(hostname) {
     return false;
   }
 
-  // IPv6 loopback, link-local, unique local, IPv4-mapped
   return (
     lower === '::1' ||
     lower === '::' ||
@@ -118,6 +126,63 @@ function extractVimeoId(urlObj) {
   return null;
 }
 
+function extractDailymotionId(urlObj) {
+  const host = urlObj.hostname.toLowerCase();
+  const segments = urlObj.pathname.split('/').filter(Boolean);
+  if (host === 'dai.ly' && DAILYMOTION_ID_REGEX.test(segments[0] || '')) {
+    return segments[0];
+  }
+  if (segments[0] === 'video' && DAILYMOTION_ID_REGEX.test(segments[1] || '')) {
+    return segments[1];
+  }
+  if (segments[0] === 'embed' && segments[1] === 'video' && DAILYMOTION_ID_REGEX.test(segments[2] || '')) {
+    return segments[2];
+  }
+  return null;
+}
+
+function extractLoomId(urlObj) {
+  const segments = urlObj.pathname.split('/').filter(Boolean);
+  if ((segments[0] === 'share' || segments[0] === 'embed') && LOOM_ID_REGEX.test(segments[1] || '')) {
+    return segments[1];
+  }
+  return null;
+}
+
+function extractStreamableId(urlObj) {
+  const segments = urlObj.pathname.split('/').filter(Boolean);
+  if (segments[0] === 'e' && STREAMABLE_ID_REGEX.test(segments[1] || '')) {
+    return segments[1];
+  }
+  if (segments.length === 1 && STREAMABLE_ID_REGEX.test(segments[0])) {
+    return segments[0];
+  }
+  return null;
+}
+
+function extractTedSlug(urlObj) {
+  const segments = urlObj.pathname.split('/').filter(Boolean);
+  if (segments[0] === 'talks' && TED_SLUG_REGEX.test(segments[1] || '')) {
+    return segments[1];
+  }
+  return null;
+}
+
+function suggestTitleFromUrl(urlObj) {
+  const segments = urlObj.pathname.split('/').filter(Boolean);
+  const rawSlug = segments[segments.length - 1] || '';
+  const withoutExt = rawSlug.replace(DIRECT_VIDEO_EXT_REGEX, '');
+  const cleaned = decodeURIComponent(withoutExt)
+    .replace(/[-_]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  if (cleaned && !/^\d+$/.test(cleaned) && cleaned.length >= 3) {
+    return cleaned.replace(/\b\w/g, (ch) => ch.toUpperCase()).slice(0, 140);
+  }
+  return urlObj.hostname.replace(/^www\./i, '');
+}
+
 function normalizeGenericUrl(urlObj) {
   const normalized = new URL(urlObj.toString());
   normalized.protocol = normalized.protocol.toLowerCase();
@@ -168,6 +233,7 @@ export function parseAndNormalizeVideoUrl(rawInput) {
   assertSafePublicHostname(urlObj);
 
   const host = urlObj.hostname.toLowerCase();
+  const displayHost = host.replace(/^www\./, '');
 
   if (YOUTUBE_HOSTS.has(host)) {
     const videoId = extractYouTubeId(urlObj);
@@ -183,6 +249,8 @@ export function parseAndNormalizeVideoUrl(rawInput) {
       normalizedUrl: `https://www.youtube.com/watch?v=${videoId}`,
       platform: 'youtube',
       videoId,
+      hostname: displayHost,
+      suggestedTitle: '',
       metadataSupported: true,
     };
   }
@@ -201,6 +269,80 @@ export function parseAndNormalizeVideoUrl(rawInput) {
       normalizedUrl: `https://vimeo.com/${videoId}`,
       platform: 'vimeo',
       videoId,
+      hostname: displayHost,
+      suggestedTitle: '',
+      metadataSupported: true,
+    };
+  }
+
+  if (DAILYMOTION_HOSTS.has(host)) {
+    const videoId = extractDailymotionId(urlObj);
+    if (videoId) {
+      return {
+        originalUrl: trimmed,
+        normalizedUrl: `https://www.dailymotion.com/video/${videoId}`,
+        platform: 'dailymotion',
+        videoId,
+        hostname: displayHost,
+        suggestedTitle: '',
+        metadataSupported: true,
+      };
+    }
+  }
+
+  if (LOOM_HOSTS.has(host)) {
+    const videoId = extractLoomId(urlObj);
+    if (videoId) {
+      return {
+        originalUrl: trimmed,
+        normalizedUrl: `https://www.loom.com/share/${videoId}`,
+        platform: 'loom',
+        videoId,
+        hostname: displayHost,
+        suggestedTitle: '',
+        metadataSupported: true,
+      };
+    }
+  }
+
+  if (STREAMABLE_HOSTS.has(host)) {
+    const videoId = extractStreamableId(urlObj);
+    if (videoId) {
+      return {
+        originalUrl: trimmed,
+        normalizedUrl: `https://streamable.com/${videoId}`,
+        platform: 'streamable',
+        videoId,
+        hostname: displayHost,
+        suggestedTitle: '',
+        metadataSupported: true,
+      };
+    }
+  }
+
+  if (TED_HOSTS.has(host)) {
+    const videoId = extractTedSlug(urlObj);
+    if (videoId) {
+      return {
+        originalUrl: trimmed,
+        normalizedUrl: `https://www.ted.com/talks/${videoId}`,
+        platform: 'ted',
+        videoId,
+        hostname: displayHost,
+        suggestedTitle: '',
+        metadataSupported: true,
+      };
+    }
+  }
+
+  if (DIRECT_VIDEO_EXT_REGEX.test(urlObj.pathname)) {
+    return {
+      originalUrl: trimmed,
+      normalizedUrl: normalizeGenericUrl(urlObj),
+      platform: 'direct',
+      videoId: null,
+      hostname: displayHost,
+      suggestedTitle: suggestTitleFromUrl(urlObj),
       metadataSupported: true,
     };
   }
@@ -210,6 +352,8 @@ export function parseAndNormalizeVideoUrl(rawInput) {
     normalizedUrl: normalizeGenericUrl(urlObj),
     platform: 'other',
     videoId: null,
+    hostname: displayHost,
+    suggestedTitle: suggestTitleFromUrl(urlObj),
     metadataSupported: false,
   };
 }

@@ -15,7 +15,7 @@ export function formatDuration(seconds) {
 
 /**
  * Parses timestamps like "90", "1:30", or "1:02:03" into seconds.
- * Returns null if empty; throws or returns NaN if invalid.
+ * Returns null if empty; returns NaN if invalid.
  */
 export function parseTimestampInput(value) {
   const trimmed = String(value || '').trim();
@@ -51,8 +51,43 @@ export function formatDate(isoString) {
   });
 }
 
+const PLATFORM_LABELS = {
+  youtube: 'YouTube',
+  vimeo: 'Vimeo',
+  dailymotion: 'Dailymotion',
+  loom: 'Loom',
+  streamable: 'Streamable',
+  ted: 'TED',
+  direct: 'Video File',
+  other: 'Web',
+};
+
 export function getPlatformLabel(platform) {
-  if (platform === 'youtube') return 'YouTube';
-  if (platform === 'vimeo') return 'Vimeo';
-  return 'Web';
+  return PLATFORM_LABELS[platform] || 'Web';
+}
+
+export function getHostname(url) {
+  try {
+    return new URL(url).hostname.replace(/^www\./i, '');
+  } catch {
+    return '';
+  }
+}
+
+export function getEmbedUrl(video) {
+  if (!video?.videoId) return null;
+  switch (video.platform) {
+    case 'vimeo':
+      return `https://player.vimeo.com/video/${encodeURIComponent(video.videoId)}`;
+    case 'dailymotion':
+      return `https://www.dailymotion.com/embed/video/${encodeURIComponent(video.videoId)}`;
+    case 'loom':
+      return `https://www.loom.com/embed/${encodeURIComponent(video.videoId)}`;
+    case 'streamable':
+      return `https://streamable.com/e/${encodeURIComponent(video.videoId)}`;
+    case 'ted':
+      return `https://embed.ted.com/talks/${encodeURIComponent(video.videoId)}`;
+    default:
+      return null;
+  }
 }
