@@ -71,6 +71,7 @@ const updateVideoSchema = z
   .object({
     title: z.string().trim().min(1, 'Title cannot be empty').max(300).optional(),
     thumbnailUrl: thumbnailSchema.optional(),
+    duration: z.number().min(0).max(86400 * 7).nullable().optional(),
     collectionId: objectIdSchema.optional(),
     tags: z.array(z.string().trim().max(40)).max(25).optional(),
     watchStatus: z.enum(WATCH_STATUSES).optional(),

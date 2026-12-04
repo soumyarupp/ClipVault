@@ -193,6 +193,10 @@ export async function updateVideo(userId, videoId, updates) {
 
   let watchedInteraction = false;
 
+  if (updates.duration !== undefined && updates.duration !== null && updates.duration > 0) {
+    video.duration = Math.round(updates.duration);
+  }
+
   if (updates.lastPositionSeconds !== undefined) {
     video.lastPositionSeconds = Math.max(0, Math.floor(updates.lastPositionSeconds));
     watchedInteraction = true;
@@ -221,7 +225,10 @@ export async function updateVideo(userId, videoId, updates) {
   } else if (updates.progress !== undefined || updates.lastPositionSeconds !== undefined) {
     if (video.progress >= 100) {
       video.watchStatus = 'Completed';
-    } else if (video.progress > 0 && video.watchStatus === 'Not Started') {
+    } else if (
+      (video.progress > 0 || video.lastPositionSeconds > 0) &&
+      video.watchStatus === 'Not Started'
+    ) {
       video.watchStatus = 'Currently Watching';
     }
   }

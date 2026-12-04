@@ -176,6 +176,22 @@ test('watch progress, timestamped notes, and metadata fallback', async () => {
   assert.equal(progUpdate.body.data.video.progress, 25);
   assert.equal(progUpdate.body.data.video.watchStatus, 'Currently Watching');
 
+  // Video originally saved without duration (e.g. oEmbed) receives duration from player during playback
+  const noDurVideo = await agent.post('/api/videos').send({
+    url: 'https://www.youtube.com/watch?v=jNQXAC9IVRw',
+    title: 'Me at the zoo',
+    duration: null,
+  });
+  const noDurId = noDurVideo.body.data.video._id;
+  const playerSync = await agent.patch(`/api/videos/${noDurId}`).send({
+    lastPositionSeconds: 9,
+    duration: 18,
+  });
+  assert.equal(playerSync.status, 200);
+  assert.equal(playerSync.body.data.video.duration, 18);
+  assert.equal(playerSync.body.data.video.progress, 50);
+  assert.equal(playerSync.body.data.video.watchStatus, 'Currently Watching');
+
   // Add note with timestamp
   const noteCreate = await agent.post(`/api/videos/${videoId}/notes`).send({
     content: 'B-Tree explanation starts here',
@@ -200,8 +216,8 @@ test('watch progress, timestamped notes, and metadata fallback', async () => {
   // Dashboard stats
   const stats = await agent.get('/api/videos/stats');
   assert.equal(stats.status, 200);
-  assert.equal(stats.body.data.summary.totalVideos, 1);
-  assert.equal(stats.body.data.summary.currentlyWatchingVideos, 1);
+  assert.equal(stats.body.data.summary.totalVideos, 2);
+  assert.equal(stats.body.data.summary.currentlyWatchingVideos, 2);
 
   // Accepts safe raster data URI thumbnail, rejects SVG data URI (XSS guard)
   const validRaster = await agent.patch(`/api/videos/${videoId}`).send({

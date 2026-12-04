@@ -83,6 +83,13 @@ export function VideoDetailsPage() {
   const ytPlayerRef = useRef(null);
   const htmlVideoRef = useRef(null);
   const positionSyncRef = useRef(null);
+  const liveTickerRef = useRef(null);
+  const videoRef = useRef(null);
+  const lastSyncedPosRef = useRef(0);
+
+  useEffect(() => {
+    videoRef.current = video;
+  }, [video]);
 
   const loadVideo = useCallback(async () => {
     setLoading(true);
@@ -108,23 +115,56 @@ export function VideoDetailsPage() {
     loadVideo();
   }, [loadVideo]);
 
+  const applyLocalPlaybackPreview = useCallback((currentSec, totalSec) => {
+    const pos = Math.max(0, Math.floor(currentSec || 0));
+    const dur = totalSec && totalSec > 0 ? Math.round(totalSec) : videoRef.current?.duration;
+    setVideo((prev) =>
+      prev
+        ? {
+            ...prev,
+            lastPositionSeconds: pos,
+            ...(dur && !prev.duration ? { duration: dur } : {}),
+          }
+        : prev
+    );
+    if (dur && dur > 0) {
+      const pct = Math.min(100, Math.round((pos / dur) * 100));
+      setProgress(pct);
+      if (pct >= 100) setWatchStatus('Completed');
+      else if (pos > 0) setWatchStatus((prev) => (prev === 'Not Started' ? 'Currently Watching' : prev));
+    } else if (pos > 0) {
+      setWatchStatus((prev) => (prev === 'Not Started' ? 'Currently Watching' : prev));
+    }
+  }, []);
+
   const syncPositionToServer = useCallback(
-    async (seconds, markCompleted = false) => {
-      if (!video?._id) return;
+    async (seconds, durationSeconds = null, markCompleted = false) => {
+      const currentVideo = videoRef.current;
+      if (!currentVideo?._id) return;
+      const flooredPos = Math.max(0, Math.floor(seconds || 0));
+      if (!markCompleted && flooredPos === lastSyncedPosRef.current && currentVideo.duration) {
+        return;
+      }
+
       try {
-        const payload = markCompleted
-          ? { watchStatus: 'Completed', progress: 100, lastPositionSeconds: Math.floor(seconds) }
-          : { lastPositionSeconds: Math.floor(seconds) };
-        const res = await videosApi.update(video._id, payload);
+        const payload = {
+          lastPositionSeconds: flooredPos,
+          ...(durationSeconds && durationSeconds > 0 && !currentVideo.duration
+            ? { duration: Math.round(durationSeconds) }
+            : {}),
+          ...(markCompleted ? { watchStatus: 'Completed', progress: 100 } : {}),
+        };
+        lastSyncedPosRef.current = flooredPos;
+        const res = await videosApi.update(currentVideo._id, payload);
         const updated = res.data.video;
-        setVideo(updated);
+        setVideo((prev) => (prev ? { ...updated, notes: prev.notes } : updated));
         setWatchStatus(updated.watchStatus);
         setProgress(updated.progress);
       } catch {
         // Ignore background sync failures
       }
     },
-    [video?._id]
+    []
   );
 
   // Initialize embedded YouTube IFrame Player when applicable
@@ -133,6 +173,18 @@ export function VideoDetailsPage() {
 
     let cancelled = false;
     const startAt = Math.floor(video.lastPositionSeconds || 0);
+    lastSyncedPosRef.current = startAt;
+
+    const stopTimers = () => {
+      if (positionSyncRef.current) {
+        clearInterval(positionSyncRef.current);
+        positionSyncRef.current = null;
+      }
+      if (liveTickerRef.current) {
+        clearInterval(liveTickerRef.current);
+        liveTickerRef.current = null;
+      }
+    };
 
     loadYouTubeIframeApi().then((YT) => {
       if (cancelled || !playerMountRef.current) return;
@@ -149,26 +201,40 @@ export function VideoDetailsPage() {
           modestbranding: 1,
         },
         events: {
-          onStateChange: (event) => {
-            if (positionSyncRef.current) {
-              clearInterval(positionSyncRef.current);
-              positionSyncRef.current = null;
+          onReady: (event) => {
+            const dur = event.target?.getDuration?.();
+            if (typeof dur === 'number' && dur > 0 && !videoRef.current?.duration) {
+              applyLocalPlaybackPreview(startAt, dur);
             }
+          },
+          onStateChange: (event) => {
+            stopTimers();
+            const dur = ytPlayerRef.current?.getDuration?.() || videoRef.current?.duration || 0;
+            const current = ytPlayerRef.current?.getCurrentTime?.() || 0;
+
             if (event.data === YT.PlayerState.PLAYING) {
-              positionSyncRef.current = setInterval(() => {
-                const current = ytPlayerRef.current?.getCurrentTime?.();
-                if (typeof current === 'number' && current > 0) {
-                  syncPositionToServer(current);
+              applyLocalPlaybackPreview(current, dur);
+              syncPositionToServer(current, dur);
+              liveTickerRef.current = setInterval(() => {
+                const pos = ytPlayerRef.current?.getCurrentTime?.();
+                const total = ytPlayerRef.current?.getDuration?.() || videoRef.current?.duration;
+                if (typeof pos === 'number') {
+                  applyLocalPlaybackPreview(pos, total);
                 }
-              }, 10000);
+              }, 1000);
+              positionSyncRef.current = setInterval(() => {
+                const pos = ytPlayerRef.current?.getCurrentTime?.();
+                const total = ytPlayerRef.current?.getDuration?.() || videoRef.current?.duration;
+                if (typeof pos === 'number' && pos >= 0) {
+                  syncPositionToServer(pos, total);
+                }
+              }, 5000);
             } else if (event.data === YT.PlayerState.PAUSED) {
-              const current = ytPlayerRef.current?.getCurrentTime?.();
-              if (typeof current === 'number' && current > 0) {
-                syncPositionToServer(current);
-              }
+              applyLocalPlaybackPreview(current, dur);
+              syncPositionToServer(current, dur);
             } else if (event.data === YT.PlayerState.ENDED) {
-              const dur = ytPlayerRef.current?.getDuration?.() || video.duration || 0;
-              syncPositionToServer(dur, true);
+              applyLocalPlaybackPreview(dur, dur);
+              syncPositionToServer(dur, dur, true);
             }
           },
         },
@@ -177,9 +243,11 @@ export function VideoDetailsPage() {
 
     return () => {
       cancelled = true;
-      if (positionSyncRef.current) {
-        clearInterval(positionSyncRef.current);
-        positionSyncRef.current = null;
+      stopTimers();
+      const pos = ytPlayerRef.current?.getCurrentTime?.();
+      const dur = ytPlayerRef.current?.getDuration?.();
+      if (typeof pos === 'number' && pos > 0) {
+        syncPositionToServer(pos, dur);
       }
       if (ytPlayerRef.current?.destroy) {
         ytPlayerRef.current.destroy();
@@ -442,13 +510,33 @@ export function VideoDetailsPage() {
                   if (video.lastPositionSeconds > 0 && el.currentTime === 0) {
                     el.currentTime = video.lastPositionSeconds;
                   }
+                  if (Number.isFinite(el.duration) && el.duration > 0 && !video.duration) {
+                    applyLocalPlaybackPreview(el.currentTime, el.duration);
+                  }
+                }}
+                onTimeUpdate={(e) => {
+                  const el = e.currentTarget;
+                  applyLocalPlaybackPreview(el.currentTime, el.duration);
+                  if (Math.abs(el.currentTime - lastSyncedPosRef.current) >= 5) {
+                    syncPositionToServer(el.currentTime, el.duration);
+                  }
+                }}
+                onSeeked={(e) => {
+                  const el = e.currentTarget;
+                  applyLocalPlaybackPreview(el.currentTime, el.duration);
+                  syncPositionToServer(el.currentTime, el.duration);
                 }}
                 onPause={(e) => {
-                  const pos = e.currentTarget.currentTime;
-                  if (pos > 0) syncPositionToServer(pos);
+                  const el = e.currentTarget;
+                  if (el.currentTime > 0) {
+                    applyLocalPlaybackPreview(el.currentTime, el.duration);
+                    syncPositionToServer(el.currentTime, el.duration);
+                  }
                 }}
                 onEnded={(e) => {
-                  syncPositionToServer(e.currentTarget.duration || 0, true);
+                  const dur = e.currentTarget.duration || 0;
+                  applyLocalPlaybackPreview(dur, dur);
+                  syncPositionToServer(dur, dur, true);
                 }}
                 style={{ width: '100%', height: '100%' }}
               />
