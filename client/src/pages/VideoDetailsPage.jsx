@@ -481,7 +481,13 @@ export function VideoDetailsPage() {
                 ) : (
                   <div
                     className="thumb-placeholder"
-                    style={{ display: 'flex', flexDirection: 'column', gap: 8 }}
+                    style={{
+                      display: 'flex',
+                      flexDirection: 'column',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      gap: 8,
+                    }}
                   >
                     <Globe size={44} />
                     <span style={{ fontSize: '0.95rem', fontWeight: 600 }}>

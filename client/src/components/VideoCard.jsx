@@ -35,7 +35,15 @@ export function VideoCard({
           ) : (
             <div
               className="thumb-placeholder"
-              style={{ display: 'flex', flexDirection: 'column', gap: 6, padding: 12 }}
+              style={{
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: 6,
+                padding: 12,
+                textAlign: 'center',
+              }}
             >
               {video.platform === 'other' ? <Globe size={32} /> : <Film size={32} />}
               <span style={{ fontSize: '0.8rem', fontWeight: 500 }}>
