@@ -125,6 +125,51 @@ const OEMBED_BUILDERS = {
   },
 };
 
+async function fetchNoembedPreview(targetUrl) {
+  const endpoint = new URL('https://noembed.com/embed');
+  endpoint.searchParams.set('url', targetUrl);
+
+  const response = await fetch(endpoint.toString(), {
+    signal: AbortSignal.timeout(3500),
+    headers: { Accept: 'application/json' },
+  });
+  if (!response.ok) return null;
+
+  const data = await response.json();
+  if (!data || data.error) return null;
+
+  return {
+    title: typeof data.title === 'string' ? data.title.trim() : '',
+    creator: typeof data.author_name === 'string' ? data.author_name.trim() : '',
+    thumbnailUrl: typeof data.thumbnail_url === 'string' ? data.thumbnail_url.trim() : '',
+  };
+}
+
+async function fetchMicrolinkPreview(targetUrl) {
+  const endpoint = new URL('https://api.microlink.io/');
+  endpoint.searchParams.set('url', targetUrl);
+
+  const response = await fetch(endpoint.toString(), {
+    signal: AbortSignal.timeout(4500),
+    headers: { Accept: 'application/json' },
+  });
+  if (!response.ok) return null;
+
+  const body = await response.json();
+  if (body?.status !== 'success' || !body?.data) return null;
+
+  const d = body.data;
+  return {
+    title: typeof d.title === 'string' ? d.title.trim() : '',
+    creator:
+      (typeof d.author === 'string' && d.author.trim()) ||
+      (typeof d.publisher === 'string' && d.publisher.trim()) ||
+      '',
+    thumbnailUrl: typeof d.image?.url === 'string' ? d.image.url.trim() : '',
+    logoUrl: typeof d.logo?.url === 'string' ? d.logo.url.trim() : '',
+  };
+}
+
 /**
  * Validates the URL, detects platform, checks for user duplicates, and fetches
  * metadata from trusted platform endpoints (never arbitrary user URLs).
@@ -271,11 +316,53 @@ export async function extractVideoMetadata(userId, rawUrl) {
     };
   }
 
+  // For other public websites, query allowlisted metadata aggregators (never the arbitrary host directly)
+  let noembedData = null;
+  try {
+    noembedData = await fetchNoembedPreview(parsed.normalizedUrl);
+  } catch {
+    noembedData = null;
+  }
+
+  if (noembedData?.thumbnailUrl && noembedData?.title) {
+    return {
+      ...baseResult,
+      metadataSource: 'noembed',
+      title: noembedData.title,
+      creator: noembedData.creator,
+      thumbnailUrl: noembedData.thumbnailUrl,
+      notice: `Preview loaded via oEmbed for ${parsed.hostname}.`,
+    };
+  }
+
+  let ogData = null;
+  try {
+    ogData = await fetchMicrolinkPreview(parsed.normalizedUrl);
+  } catch {
+    ogData = null;
+  }
+
+  if (ogData && (ogData.thumbnailUrl || ogData.title)) {
+    return {
+      ...baseResult,
+      metadataSource: 'opengraph',
+      title: ogData.title || noembedData?.title || parsed.suggestedTitle,
+      creator: ogData.creator || noembedData?.creator || '',
+      thumbnailUrl: ogData.thumbnailUrl || noembedData?.thumbnailUrl || '',
+      logoUrl: ogData.logoUrl || '',
+      notice: ogData.thumbnailUrl
+        ? `Preview extracted for ${parsed.hostname}. You can edit the title before saving.`
+        : `Title extracted for ${parsed.hostname}; this site did not expose a thumbnail image.`,
+    };
+  }
+
   return {
     ...baseResult,
     metadataSupported: false,
     metadataSource: 'manual',
-    title: parsed.suggestedTitle,
-    notice: `Automatic metadata extraction is supported for YouTube, Vimeo, Dailymotion, Loom, Streamable, TED, and direct video files. Review the title or add an optional thumbnail URL for ${parsed.hostname}.`,
+    title: noembedData?.title || parsed.suggestedTitle,
+    creator: noembedData?.creator || '',
+    thumbnailUrl: noembedData?.thumbnailUrl || '',
+    notice: `This site (${parsed.hostname}) did not provide public preview metadata. Review the title or add an optional thumbnail URL below.`,
   };
 }

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { AlertCircle, X } from 'lucide-react';
+import { AlertCircle, Sparkles, X } from 'lucide-react';
 import { collectionsApi, videosApi } from '../api/client.js';
 import { TagInput } from './TagInput.jsx';
 
@@ -14,6 +14,7 @@ export function EditVideoModal({ video, onClose, onUpdated }) {
   const [progress, setProgress] = useState(0);
   const [collections, setCollections] = useState([]);
   const [saving, setSaving] = useState(false);
+  const [refreshingMeta, setRefreshingMeta] = useState(false);
   const [error, setError] = useState('');
 
   useEffect(() => {
@@ -38,6 +39,27 @@ export function EditVideoModal({ video, onClose, onUpdated }) {
     setWatchStatus(nextStatus);
     if (nextStatus === 'Completed') setProgress(100);
     if (nextStatus === 'Not Started') setProgress(0);
+  };
+
+  const handleRefreshPreview = async () => {
+    if (!video?.originalUrl) return;
+    setRefreshingMeta(true);
+    setError('');
+    try {
+      const res = await videosApi.fetchMetadata(video.originalUrl);
+      const meta = res.data.metadata;
+      if (meta.thumbnailUrl) setThumbnailUrl(meta.thumbnailUrl);
+      if (meta.title && (!title.trim() || title.trim().length < 3)) {
+        setTitle(meta.title);
+      }
+      if (!meta.thumbnailUrl) {
+        setError(meta.notice || 'No public preview image was returned by this site.');
+      }
+    } catch (err) {
+      setError(err.message || 'Could not fetch preview.');
+    } finally {
+      setRefreshingMeta(false);
+    }
   };
 
   const handleSubmit = async (e) => {
@@ -96,14 +118,26 @@ export function EditVideoModal({ video, onClose, onUpdated }) {
             <label className="form-label" htmlFor="edit-video-thumb">
               Thumbnail Image URL (optional)
             </label>
-            <input
-              id="edit-video-thumb"
-              type="url"
-              className="input"
-              value={thumbnailUrl}
-              onChange={(e) => setThumbnailUrl(e.target.value)}
-              placeholder="https://example.com/thumbnail.jpg"
-            />
+            <div style={{ display: 'flex', gap: 8 }}>
+              <input
+                id="edit-video-thumb"
+                type="url"
+                className="input"
+                value={thumbnailUrl}
+                onChange={(e) => setThumbnailUrl(e.target.value)}
+                placeholder="https://example.com/thumbnail.jpg"
+              />
+              <button
+                type="button"
+                className="btn btn-secondary"
+                onClick={handleRefreshPreview}
+                disabled={refreshingMeta}
+                title="Try fetching preview thumbnail from URL"
+              >
+                <Sparkles size={15} />
+                {refreshingMeta ? 'Fetching...' : 'Auto Fetch'}
+              </button>
+            </div>
           </div>
 
           <div className="form-group">

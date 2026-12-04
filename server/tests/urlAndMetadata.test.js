@@ -181,6 +181,36 @@ test('extractVideoMetadata falls back gracefully to oEmbed when YOUTUBE_API_KEY 
     assert.equal(apiMeta.metadataSource, 'youtube_api');
     assert.equal(apiMeta.title, 'Full API Title');
     assert.equal(apiMeta.duration, 330);
+
+    // 4. Other public website -> queries allowlisted aggregators (noembed/microlink), never arbitrary host directly
+    globalThis.fetch = async (url) => {
+      const target = String(url);
+      if (target.startsWith('https://noembed.com/embed')) {
+        return new Response(JSON.stringify({ error: 'no match' }), { status: 200 });
+      }
+      assert.ok(target.startsWith('https://api.microlink.io/'));
+      return new Response(
+        JSON.stringify({
+          status: 'success',
+          data: {
+            title: 'External Video Talk',
+            publisher: 'Archive',
+            image: { url: 'https://cdn.example.org/thumb.jpg' },
+            logo: { url: 'https://cdn.example.org/logo.png' },
+          },
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      );
+    };
+
+    const ogMeta = await extractVideoMetadata(
+      fakeUserId,
+      'https://archive.org/details/sample-video'
+    );
+    assert.equal(ogMeta.platform, 'other');
+    assert.equal(ogMeta.metadataSource, 'opengraph');
+    assert.equal(ogMeta.title, 'External Video Talk');
+    assert.equal(ogMeta.thumbnailUrl, 'https://cdn.example.org/thumb.jpg');
   } finally {
     Video.findOne = origFindOne;
     globalThis.fetch = origFetch;

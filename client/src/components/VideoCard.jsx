@@ -17,8 +17,13 @@ export function VideoCard({
   onTagClick,
 }) {
   const [imgFailed, setImgFailed] = useState(false);
+  const [faviconFailed, setFaviconFailed] = useState(false);
   const durationLabel = formatDuration(video.duration);
   const collectionName = video.collectionId?.name || 'Uncategorized';
+  const hostname = getHostname(video.originalUrl);
+  const faviconUrl = hostname
+    ? `https://www.google.com/s2/favicons?domain=${encodeURIComponent(hostname)}&sz=128`
+    : '';
 
   return (
     <article className="video-card">
@@ -45,9 +50,20 @@ export function VideoCard({
                 textAlign: 'center',
               }}
             >
-              {video.platform === 'other' ? <Globe size={32} /> : <Film size={32} />}
-              <span style={{ fontSize: '0.8rem', fontWeight: 500 }}>
-                {getHostname(video.originalUrl) || getPlatformLabel(video.platform)}
+              {faviconUrl && !faviconFailed ? (
+                <img
+                  src={faviconUrl}
+                  alt={hostname}
+                  onError={() => setFaviconFailed(true)}
+                  style={{ width: 38, height: 38, borderRadius: 8, objectFit: 'contain' }}
+                />
+              ) : video.platform === 'other' ? (
+                <Globe size={32} />
+              ) : (
+                <Film size={32} />
+              )}
+              <span style={{ fontSize: '0.82rem', fontWeight: 600 }}>
+                {hostname || getPlatformLabel(video.platform)}
               </span>
             </div>
           )}

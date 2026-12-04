@@ -281,7 +281,15 @@ export function AddVideoModal({ open, onClose, onSaved }) {
                       gap: 4,
                     }}
                   >
-                    <Globe size={20} />
+                    {metadata.logoUrl ? (
+                      <img
+                        src={metadata.logoUrl}
+                        alt={displayHost}
+                        style={{ width: 24, height: 24, borderRadius: 4, objectFit: 'contain' }}
+                      />
+                    ) : (
+                      <Globe size={20} />
+                    )}
                     <span
                       style={{
                         fontSize: '0.7rem',
