@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
-import { AlertCircle, Sparkles, X } from 'lucide-react';
+import { AlertCircle, ImagePlus, Sparkles, X } from 'lucide-react';
 import { collectionsApi, videosApi } from '../api/client.js';
+import { compressImageFileToDataUrl, extractImageFileFromPaste } from '../utils/thumbnail.js';
 import { TagInput } from './TagInput.jsx';
 
 const STATUSES = ['Not Started', 'Currently Watching', 'Completed'];
@@ -62,6 +63,24 @@ export function EditVideoModal({ video, onClose, onUpdated }) {
     }
   };
 
+  const handleImageSelected = async (file) => {
+    if (!file) return;
+    try {
+      const dataUrl = await compressImageFileToDataUrl(file);
+      setThumbnailUrl(dataUrl);
+    } catch (err) {
+      setError(err.message || 'Could not process image.');
+    }
+  };
+
+  const handleModalPaste = (e) => {
+    const file = extractImageFileFromPaste(e);
+    if (file) {
+      e.preventDefault();
+      handleImageSelected(file);
+    }
+  };
+
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (!title.trim()) {
@@ -91,7 +110,7 @@ export function EditVideoModal({ video, onClose, onUpdated }) {
 
   return (
     <div className="modal-backdrop" role="dialog" aria-modal="true" onClick={onClose}>
-      <div className="modal-panel" onClick={(e) => e.stopPropagation()}>
+      <div className="modal-panel" onClick={(e) => e.stopPropagation()} onPaste={handleModalPaste}>
         <div className="modal-header">
           <h2 className="modal-title">Edit Video</h2>
           <button type="button" className="btn btn-ghost btn-icon" onClick={onClose} aria-label="Close">
@@ -116,17 +135,37 @@ export function EditVideoModal({ video, onClose, onUpdated }) {
 
           <div className="form-group">
             <label className="form-label" htmlFor="edit-video-thumb">
-              Thumbnail Image URL (optional)
+              Thumbnail Image URL or Paste Screenshot (Cmd+V)
             </label>
             <div style={{ display: 'flex', gap: 8 }}>
               <input
                 id="edit-video-thumb"
-                type="url"
+                type="text"
                 className="input"
-                value={thumbnailUrl}
+                readOnly={thumbnailUrl.startsWith('data:image/')}
+                value={thumbnailUrl.startsWith('data:image/') ? '[Pasted image attached]' : thumbnailUrl}
                 onChange={(e) => setThumbnailUrl(e.target.value)}
-                placeholder="https://example.com/thumbnail.jpg"
+                placeholder="https://... or paste screenshot (Cmd+V)"
               />
+              {thumbnailUrl.startsWith('data:image/') && (
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  onClick={() => setThumbnailUrl('')}
+                >
+                  Clear
+                </button>
+              )}
+              <label className="btn btn-secondary" style={{ cursor: 'pointer' }}>
+                <ImagePlus size={15} />
+                Upload
+                <input
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp"
+                  style={{ display: 'none' }}
+                  onChange={(e) => handleImageSelected(e.target.files?.[0])}
+                />
+              </label>
               <button
                 type="button"
                 className="btn btn-secondary"

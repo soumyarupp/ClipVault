@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { AlertCircle, CheckCircle2, Globe, Info, Loader2, Sparkles, X } from 'lucide-react';
+import { AlertCircle, CheckCircle2, Globe, ImagePlus, Info, Loader2, Sparkles, X } from 'lucide-react';
 import { collectionsApi, videosApi } from '../api/client.js';
 import { formatDuration, getEmbedUrl, getHostname, getPlatformLabel } from '../utils/format.js';
+import { compressImageFileToDataUrl, extractImageFileFromPaste } from '../utils/thumbnail.js';
 import { TagInput } from './TagInput.jsx';
 
 export function AddVideoModal({ open, onClose, onSaved }) {
@@ -129,6 +130,25 @@ export function AddVideoModal({ open, onClose, onSaved }) {
     }
   };
 
+  const handleImageSelected = async (file) => {
+    if (!file) return;
+    try {
+      const dataUrl = await compressImageFileToDataUrl(file);
+      setThumbnailUrl(dataUrl);
+      setThumbFailed(false);
+    } catch (err) {
+      setSaveError(err.message || 'Could not process image.');
+    }
+  };
+
+  const handleModalPaste = (e) => {
+    const file = extractImageFileFromPaste(e);
+    if (file) {
+      e.preventDefault();
+      handleImageSelected(file);
+    }
+  };
+
   if (!open) return null;
 
   const isDuplicate = metadata?.duplicate?.exists;
@@ -138,7 +158,7 @@ export function AddVideoModal({ open, onClose, onSaved }) {
 
   return (
     <div className="modal-backdrop" role="dialog" aria-modal="true" onClick={onClose}>
-      <div className="modal-panel" onClick={(e) => e.stopPropagation()}>
+      <div className="modal-panel" onClick={(e) => e.stopPropagation()} onPaste={handleModalPaste}>
         <div className="modal-header">
           <h2 className="modal-title">Add Video to Library</h2>
           <button type="button" className="btn btn-ghost btn-icon" onClick={onClose} aria-label="Close">
@@ -369,19 +389,41 @@ export function AddVideoModal({ open, onClose, onSaved }) {
           {metadata && (!metadata.thumbnailUrl || metadata.platform === 'other' || metadata.platform === 'direct') && (
             <div className="form-group">
               <label className="form-label" htmlFor="add-video-thumb">
-                Thumbnail Image URL (optional)
+                Thumbnail Image URL or Paste Screenshot (Cmd+V)
               </label>
-              <input
-                id="add-video-thumb"
-                type="url"
-                className="input"
-                value={thumbnailUrl}
-                onChange={(e) => {
-                  setThumbnailUrl(e.target.value);
-                  setThumbFailed(false);
-                }}
-                placeholder="https://example.com/thumbnail.jpg"
-              />
+              <div style={{ display: 'flex', gap: 8 }}>
+                <input
+                  id="add-video-thumb"
+                  type="text"
+                  className="input"
+                  readOnly={thumbnailUrl.startsWith('data:image/')}
+                  value={thumbnailUrl.startsWith('data:image/') ? '[Pasted image attached]' : thumbnailUrl}
+                  onChange={(e) => {
+                    setThumbnailUrl(e.target.value);
+                    setThumbFailed(false);
+                  }}
+                  placeholder="https://... or paste screenshot (Cmd+V)"
+                />
+                {thumbnailUrl.startsWith('data:image/') && (
+                  <button
+                    type="button"
+                    className="btn btn-secondary"
+                    onClick={() => setThumbnailUrl('')}
+                  >
+                    Clear
+                  </button>
+                )}
+                <label className="btn btn-secondary" style={{ cursor: 'pointer' }}>
+                  <ImagePlus size={16} />
+                  Upload
+                  <input
+                    type="file"
+                    accept="image/png,image/jpeg,image/webp"
+                    style={{ display: 'none' }}
+                    onChange={(e) => handleImageSelected(e.target.files?.[0])}
+                  />
+                </label>
+              </div>
             </div>
           )}
 

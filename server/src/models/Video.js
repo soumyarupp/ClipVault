@@ -65,7 +65,7 @@ const videoSchema = new mongoose.Schema(
       type: String,
       default: '',
       trim: true,
-      maxlength: [2048, 'Thumbnail URL cannot exceed 2048 characters'],
+      maxlength: [120000, 'Thumbnail payload is too large'],
     },
     creator: {
       type: String,

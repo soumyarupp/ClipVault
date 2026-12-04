@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Save to ClipVault</title>
+    <link rel="stylesheet" href="popup.css" />
+  </head>
+  <body>
+    <div class="container">
+      <header class="header">
+        <div class="brand">
+          <span class="brand-badge">CV</span>
+          <span>ClipVault</span>
+        </div>
+        <button id="toggle-settings-btn" type="button" class="link-btn">Server</button>
+      </header>
+
+      <div id="settings-box" class="card hidden">
+        <label class="label" for="server-url-input">ClipVault App URL</label>
+        <div class="row">
+          <input id="server-url-input" type="url" class="input" placeholder="http://localhost:5173" />
+          <button id="save-server-btn" type="button" class="btn btn-secondary">Save</button>
+        </div>
+      </div>
+
+      <div id="status-banner" class="alert hidden"></div>
+
+      <!-- Login View -->
+      <form id="login-form" class="card hidden">
+        <h2 class="subtitle">Sign in to ClipVault</h2>
+        <label class="label" for="login-email">Email</label>
+        <input id="login-email" type="email" class="input" required />
+        <label class="label" for="login-password">Password</label>
+        <input id="login-password" type="password" class="input" required />
+        <button type="submit" class="btn btn-primary full">Sign In</button>
+      </form>
+
+      <!-- Save Video View -->
+      <form id="save-form" class="card hidden">
+        <div class="preview">
+          <img id="preview-img" class="preview-img hidden" alt="Video preview" />
+          <div id="preview-empty" class="preview-empty">No preview image found</div>
+        </div>
+
+        <label class="label" for="video-url">Video URL</label>
+        <input id="video-url" type="url" class="input" readonly />
+
+        <label class="label" for="video-title">Title</label>
+        <input id="video-title" type="text" class="input" required />
+
+        <label class="label" for="video-thumb">Thumbnail URL (optional)</label>
+        <input id="video-thumb" type="text" class="input" placeholder="https://..." />
+
+        <label class="label" for="video-collection">Collection</label>
+        <select id="video-collection" class="input"></select>
+
+        <label class="label" for="video-tags">Tags (comma-separated)</label>
+        <input id="video-tags" type="text" class="input" placeholder="tutorial, react" />
+
+        <button id="save-btn" type="submit" class="btn btn-primary full">Save to ClipVault</button>
+      </form>
+    </div>
+
+    <script src="popup.js"></script>
+  </body>
+</html>

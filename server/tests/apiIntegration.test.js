@@ -202,4 +202,15 @@ test('watch progress, timestamped notes, and metadata fallback', async () => {
   assert.equal(stats.status, 200);
   assert.equal(stats.body.data.summary.totalVideos, 1);
   assert.equal(stats.body.data.summary.currentlyWatchingVideos, 1);
+
+  // Accepts safe raster data URI thumbnail, rejects SVG data URI (XSS guard)
+  const validRaster = await agent.patch(`/api/videos/${videoId}`).send({
+    thumbnailUrl: 'data:image/jpeg;base64,/9j/4AAQSkZJRg==',
+  });
+  assert.equal(validRaster.status, 200);
+
+  const invalidSvg = await agent.patch(`/api/videos/${videoId}`).send({
+    thumbnailUrl: 'data:image/svg+xml;base64,PHN2Zz48L3N2Zz4=',
+  });
+  assert.equal(invalidSvg.status, 400);
 });

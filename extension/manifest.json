@@ -1,0 +1,16 @@
+{
+  "manifest_version": 3,
+  "name": "Save to ClipVault",
+  "version": "1.0.0",
+  "description": "Save any video page with its title and preview thumbnail directly to your ClipVault personal video library.",
+  "permissions": ["activeTab", "scripting", "storage"],
+  "host_permissions": [
+    "http://localhost/*",
+    "http://127.0.0.1/*",
+    "https://*/*"
+  ],
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "Save to ClipVault"
+  }
+}

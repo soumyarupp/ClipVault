@@ -79,6 +79,12 @@ Runs Express API on `http://localhost:5001` and Vite React dev server on `http:/
 npm run dev
 ```
 
+### 5. Load the Chrome Extension (Optional — Save Any Webpage with Preview)
+To capture titles and preview thumbnails directly from pages you are viewing in Chrome/Brave/Edge (including sites that block server-side metadata fetchers):
+1. Open `chrome://extensions` in your browser and enable **Developer mode** (top right).
+2. Click **Load unpacked** and select the [`extension/`](./extension) folder in this project.
+3. Open any video webpage, click the **Save to ClipVault** extension icon, and click **Save to ClipVault** (it defaults to `http://localhost:5173`, configurable under **Server**).
+
 ---
 
 ## Testing
