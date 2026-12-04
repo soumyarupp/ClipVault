@@ -7,6 +7,7 @@ client/node_modules/
 .env
 .env.local
 .env.*.local
+*.env
 server/.env
 client/.env
 

@@ -73,7 +73,7 @@ Edit `server/.env` and set:
 - `YOUTUBE_API_KEY` (optional).
 
 ### 4. Run in Development
-Runs Express API on `http://localhost:5000` and Vite React dev server on `http://localhost:5173`:
+Runs Express API on `http://localhost:5001` and Vite React dev server on `http://localhost:5173`:
 ```bash
 npm run dev
 ```
@@ -104,7 +104,7 @@ npm run build
    When `NODE_ENV=production` and `client/dist` exists, the Express server (`server/src/app.js`) automatically serves the built React app and handles client-side routing fallback.
 2. **Configure Production Environment Variables** on your host (Render, Railway, Fly.io, Heroku, or VPS):
    - `NODE_ENV=production`
-   - `PORT=5000` (or platform-provided port)
+   - `PORT=5001` (or platform-provided port)
    - `MONGODB_URI=<your MongoDB Atlas production URI>`
    - `JWT_SECRET=<strong 64+ char secret>`
    - `CLIENT_URL=https://your-domain.com`
